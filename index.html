@@ -533,6 +533,7 @@ tr:hover td{background:#f8fafc}
           <option value="ng_xc">🔄 Xuống ca (XC)</option>
           <option value="ng_dt">📚 Đào tạo (DT)</option>
           <option value="ng_ct">💼 Công tác (CT)</option>
+          <option value="ng_ts">🤰 Nghỉ thai sản (IN02)</option>
           <option value="nv">⚪ Nghỉ việc</option>
         </select>
         <select class="fsel" id="lf-d" onchange="renderLeave()">
@@ -661,6 +662,8 @@ function parsePC(wb,sheets){
   var cCa=g('ca lam viec chi dinh','ca lam viec');
   var cKhu=g('quan/huyen phan ca','quan/huyen');
   var cDoi=g('doi xe');
+  var cMaQuan=g('ma quan gan tren green','ma quan');
+  var cMaCa=g('ma ca gan tren green','ma ca');
 
   var out={};var cnt=0;
   for(var i=hdr+1;i<rows.length;i++){
@@ -676,6 +679,8 @@ function parsePC(wb,sheets){
         ca:  cCa>=0  ?String(r[cCa]||'').trim():'',
         khu: cKhu>=0 ?String(r[cKhu]||'').trim():'',
         doi: cDoi>=0 ?String(r[cDoi]||'').trim():'',
+        maQuan: cMaQuan>=0 ?String(r[cMaQuan]||'').trim():'',
+        maCa:   cMaCa>=0   ?String(r[cMaCa]||'').trim():'',
       };
       cnt++;
     }
@@ -780,7 +785,7 @@ var NGHI_MAP={
   'OFF':'off',
   'UN06':'un','UN08':'ng_un','UN09':'ng_un','UN05':'ng_un',
   'PN09':'ng_le','PN10':'ng_nx','PN11':'ng_pn','PN08':'ng_pn',
-  'PN03':'ng_pn','PN07':'ng_pn','IN01':'ng_pn','XC':'ng_xc',
+  'PN03':'ng_pn','PN07':'ng_pn','IN01':'ng_pn','IN02':'ng_ts','XC':'ng_xc',
   'DT01':'ng_dt','DT02':'ng_dt','DT03':'ng_dt','DT04':'ng_dt',
   'DT05':'ng_dt','DT06':'ng_dt','DT07':'ng_dt','DT08':'ng_dt',
   'CT04':'ng_ct','CT05':'ng_ct','CT06':'ng_ct','CT07':'ng_ct',
@@ -827,19 +832,20 @@ function buildReport(){
       var dr=DRV[row.ma]||{},doi=dr.doi||'';
       if(DOI&&doi&&!doi.toUpperCase().includes(DOI))return;
       var pc_r=pc[row.ma]||{};
-      /* Ca và Quận: lấy từ CC (Mã ca / Khu vực) nếu có, fallback sang PC */
-      var caFinal  = row.maCaCC  && row.maCaCC!==''  ? row.maCaCC  : (pc_r.ca  ||'—');
-      var khuFinal = row.khuCC   && row.khuCC!==''   ? row.khuCC   : (pc_r.khu ||'');
-      /* Ca text (tên ca): lấy từ PC vì CC chỉ có mã */
-      var caTxt    = pc_r.ca || '—';
+      /* Ca làm việc + Quận/Huyện + Mã Quận + Mã Ca: TẤT CẢ lấy từ file Phân Ca (cột J,K,L,M)
+         CC chỉ dùng làm fallback nếu PC không có dữ liệu cho mã TX đó */
+      var caTxt    = pc_r.ca     || row.maCaCC && '—' || '—';      /* Ca làm việc chỉ định (J) */
+      var khuTxt   = pc_r.khu    || '';                            /* Quận/Huyện phân ca (K) */
+      var maQuanFinal = pc_r.maQuan || row.khuCC  || '';           /* Mã Quận gán trên Green Portal (L) */
+      var maCaFinal   = pc_r.maCa   || row.maCaCC || '';           /* Mã Ca gán trên Green Portal (M) */
       /* Dòng xe: lấy từ CC, fallback driver */
       var dongxeFinal = row.dongxeCC||dr.dongxe||'';
       ROWS.push(Object.assign({},row,{
         day:day,thu:DLBL[day],
-        caPC:caTxt,         /* Tên ca từ phân ca (Ca sáng/chiều...) */
-        maCaFinal:caFinal,  /* Mã ca từ CC (SANG0615...) */
-        khuVucPC:khuFinal,  /* Mã quận từ CC (LONGBIEN...) */
-        khuTxt:pc_r.khu||'', /* Tên quận từ phân ca */
+        caPC:caTxt,             /* Ca làm việc chỉ định — từ Phân Ca cột J */
+        khuTxt:khuTxt,          /* Quận/Huyện phân ca — từ Phân Ca cột K */
+        khuVucPC:maQuanFinal,   /* Mã Quận gán trên Green Portal — từ Phân Ca cột L */
+        maCaFinal:maCaFinal,    /* Mã Ca gán trên Green Portal — từ Phân Ca cột M */
         dongxe:dongxeFinal,
         dTen:dr.ten||row.ten,doi:doi,
         txType:dr.txType||getTxType(row.ma),
@@ -938,7 +944,7 @@ var HTCC_LBL={
   /* Nghỉ hưởng lương */
   'PN10':'Nghỉ hưởng lương TX nữ','PN11':'Nghỉ hưởng lương nuôi con nhỏ',
   'PN08':'Nghỉ chờ nhận xe','PN03':'Nghỉ việc riêng (hiếu, hỉ)',
-  'PN07':'Nghỉ xe hỏng','PN09':'Nghỉ lễ','IN01':'Nghỉ ốm',
+  'PN07':'Nghỉ xe hỏng','PN09':'Nghỉ lễ','IN01':'Nghỉ ốm','IN02':'Nghỉ thai sản',
   'XC':'Nghỉ xuống ca (2 xế 1 xe)','BHXH':'Nghỉ BHXH',
   /* Đào tạo */
   'DT01':'Đào tạo','DT02':'Đào tạo VF8',
@@ -965,7 +971,7 @@ function evalNote(r){
 var RCL={
   tt:'row-tt',kt:'row-kt',off:'row-off',un:'row-un',nv:'row-nv',
   ng_un:'row-un',ng_pn:'row-off',ng_le:'row-off',ng_nx:'row-off',
-  ng_xc:'row-off',ng_dt:'row-dt',ng_ct:'row-dt'
+  ng_xc:'row-off',ng_dt:'row-dt',ng_ct:'row-dt',ng_ts:'row-off'
 };
 var BDG={
   tt:'<span class="badge b-tt">✅ Tuân thủ</span>',
@@ -979,7 +985,8 @@ var BDG={
   ng_nx:'<span class="badge b-off">👩 Nghỉ TX nữ</span>',
   ng_xc:'<span class="badge b-off">🔄 Xuống ca</span>',
   ng_dt:'<span class="badge b-dt">📚 Đào tạo</span>',
-  ng_ct:'<span class="badge b-ct">💼 Công tác</span>'
+  ng_ct:'<span class="badge b-ct">💼 Công tác</span>',
+  ng_ts:'<span class="badge b-off">🤰 Nghỉ thai sản</span>'
 };
 
 function renderRpt(){
@@ -1061,7 +1068,7 @@ function renderViol(){
 
 function renderLeave(){
   var ft=document.getElementById('lf-t').value,fd=document.getElementById('lf-d').value;
-  var rows=fRows().filter(function(r){return r.status==='off'||r.status==='un'||r.status==='nv'||r.status==='ng_un'||r.status==='ng_pn'||r.status==='ng_le'||r.status==='ng_nx'||r.status==='ng_xc'||r.status==='ng_dt'||r.status==='ng_ct';});
+  var rows=fRows().filter(function(r){return r.status==='off'||r.status==='un'||r.status==='nv'||r.status==='ng_un'||r.status==='ng_pn'||r.status==='ng_le'||r.status==='ng_nx'||r.status==='ng_xc'||r.status==='ng_dt'||r.status==='ng_ct'||r.status==='ng_ts';});
   if(ft)rows=rows.filter(function(r){return r.status===ft});
   if(fd)rows=rows.filter(function(r){return r.day===fd});
   document.getElementById('lf-cnt').textContent=rows.length+' dòng';
@@ -1075,7 +1082,8 @@ function renderLeave(){
   ng_nx:'<span class="badge b-off">👩 Nghỉ TX nữ</span>',
   ng_xc:'<span class="badge b-off">🔄 Xuống ca</span>',
   ng_dt:'<span class="badge b-dt">📚 Đào tạo</span>',
-  ng_ct:'<span class="badge b-ct">💼 Công tác</span>'
+  ng_ct:'<span class="badge b-ct">💼 Công tác</span>',
+  ng_ts:'<span class="badge b-off">🤰 Nghỉ thai sản</span>'
 };
   var TXB={'TX Công ty':'<span class="tx-cty">CTY</span>','TX RTO':'<span class="tx-rto">RTO</span>','TX Z':'<span class="tx-z">Z</span>'};
   document.getElementById('tb-leave').innerHTML=rows.map(function(r,i){
@@ -1115,7 +1123,7 @@ function exportExcel(){
   off:'Nghỉ tuần (OFF)',un:'Nghỉ dài (UN06)',nv:'Nghỉ việc',
   ng_un:'Nghỉ (UN08/UN09)',ng_pn:'Nghỉ phép (PN)',
   ng_le:'Nghỉ lễ (PN09)',ng_nx:'Nghỉ TX nữ (PN10)',
-  ng_xc:'Xuống ca (XC)',ng_dt:'Đào tạo (DT)',ng_ct:'Công tác (CT)'
+  ng_xc:'Xuống ca (XC)',ng_dt:'Đào tạo (DT)',ng_ct:'Công tác (CT)',ng_ts:'Nghỉ thai sản (IN02)'
 };
   var filterLabel=TX_FILTER||'Tất cả';
   var cF=function(s){return data.filter(function(r){return r.status===s}).length};
@@ -1137,33 +1145,45 @@ function exportExcel(){
   sumR.push(['TỔNG','',tot,tt,pct,kt,cF('off'),cF('un'),cF('nv')]);
   var wsTH=XLSX.utils.aoa_to_sheet(sumR);wsTH['!cols']=[{wch:10},{wch:12},{wch:8},{wch:10},{wch:10},{wch:14},{wch:14},{wch:14},{wch:12}];
   XLSX.utils.book_append_sheet(wb,wsTH,'Tổng hợp tuần');
-  /* Sheet riêng từng ngày — 15 cột, bỏ Dòng xe, Depot, Mã Quận, Mã Ca */
-  /* Ca và Quận lấy từ file phân ca (caPC, khuVucPC) */
-  /* 16 cột: thêm Dòng xe giữa Đội xe và Ca làm việc */
-  var HDRS=['STT','Ngày','Thứ','Mã tài xế (SAP)','Họ & tên','Loại TX','Số điện thoại','Đội xe','Dòng xe','Ca làm việc chỉ định','Quận/Huyện phân ca','Mã Ca','Mã Quận','Thời gian online','Doanh số','Đánh giá của đội xe','Biển số xe','Chấm công'];
+  /* Sheet riêng từng ngày — header chuẩn theo file mẫu Header.xlsx */
+  /* Giữ STT/Ngày/Thứ/Loại TX ở đầu để theo dõi */
+  /* Bỏ cột Doanh số lặp lại (R) và cột Đánh giá trùng (S);
+     Cột "Tuân thủ/Không tuân thủ" đổi tên thành "Đánh giá của đội xe" và ghi nội dung chi tiết */
+  var HDRS=['STT','Ngày','Thứ','Mã tài xế (SAP)','Họ & tên','Số điện thoại','Đội xe','Loại TX','Dòng xe','Depot','Ca làm việc chỉ định','Quận/Huyện phân ca','Mã Quận gán trên Green Portal','Mã Ca gán trên Green Portal','Doanh số','Thời gian online','Đánh giá của đội xe','Biển số xe','Chấm công'];
   /* Hàm chuyển DD/MM/YYYY → DD.MM để đặt tên sheet */
   var fmtSheetName=function(ngay){
     if(!ngay)return'';
     var p=ngay.split('/');return p.length>=2?p[0]+'.'+p[1]:ngay;};
+  /* Nhãn chi tiết cho cột Đánh giá của đội xe —
+     ghi rõ loại nghỉ (Nghỉ tuần (OFF), Nghỉ dài (UN06), Nghỉ thai sản (IN02)...) thay vì chỉ "Nghỉ" */
+  var TKT_DETAIL={
+    tt:'Tuân thủ',kt:'Không tuân thủ',
+    off:'Nghỉ tuần (OFF)',un:'Nghỉ dài (UN06)',nv:'Nghỉ việc',
+    ng_un:'Nghỉ (UN08/UN09)',ng_pn:'Nghỉ phép (PN)',
+    ng_le:'Nghỉ lễ (PN09)',ng_nx:'Nghỉ TX nữ (PN10)',
+    ng_xc:'Nghỉ xuống ca (XC)',ng_dt:'Đào tạo (DT)',ng_ct:'Công tác (CT)',
+    ng_ts:'Nghỉ thai sản (IN02)'
+  };
   DORD.forEach(function(day){
     var dr=data.filter(function(r){return r.day===day});if(!dr.length)return;
     var ngay=dr[0]?dr[0].ngay:'';
     var sheetName=fmtSheetName(ngay)||DLBL[day]; /* VD: 25.05 */
     var dataR=dr.map(function(r,i){
       var d=DRV[r.ma]||{};
-      /* Ca (tên): từ phân ca (Ca sáng/chiều/gãy...)
-         Mã Ca: từ CC (SANG0615, GAY0710...) fallback PC
-         Mã Quận: từ CC (LONGBIEN...) fallback PC
-         Quận text (tên): từ phân ca */
-      return[i+1,ngay,DLBL[day],r.ma,r.dTen||r.ten,r.txType||'',d.sdt||'',r.doi||DOI,
-        r.dongxe||'',        /* Dòng xe từ CC */
-        r.caPC||'—',         /* Ca làm việc (tên) từ phân ca */
-        r.khuTxt||'',        /* Quận/Huyện (tên) từ phân ca */
-        r.maCaFinal||'',     /* Mã Ca từ CC */
-        r.khuVucPC||'',      /* Mã Quận từ CC */
-        r.online>0?Math.round(r.online*10)/10:0,r.ds,SL[r.status]||'',r.bien||'',r.htcc||''];});
+      /* Ca/Quận/Mã Quận/Mã Ca: tất cả từ file Phân Ca */
+      return[i+1,ngay,DLBL[day],r.ma,r.dTen||r.ten,d.sdt||'',r.doi||DOI,r.txType||'',
+        r.dongxe||'',          /* Dòng xe từ CC */
+        'OCP',                 /* Depot */
+        r.caPC||'—',           /* Ca làm việc (tên) — từ Phân Ca cột J */
+        r.khuTxt||'',          /* Quận/Huyện (tên) — từ Phân Ca cột K */
+        r.khuVucPC||'',        /* Mã Quận gán trên Green Portal — từ Phân Ca cột L */
+        r.maCaFinal||'',       /* Mã Ca gán trên Green Portal — từ Phân Ca cột M */
+        r.ds,                                       /* Doanh số */
+        r.online>0?Math.round(r.online*10)/10:0,    /* Thời gian online */
+        TKT_DETAIL[r.status]||'',                   /* Đánh giá của đội xe — note chi tiết loại nghỉ */
+        r.bien||'',r.htcc||''];});
     var ws=XLSX.utils.aoa_to_sheet([HDRS].concat(dataR));
-    ws['!cols']=[{wch:5},{wch:12},{wch:8},{wch:13},{wch:24},{wch:11},{wch:13},{wch:13},{wch:12},{wch:14},{wch:20},{wch:12},{wch:12},{wch:12},{wch:12},{wch:14},{wch:12},{wch:10}];
+    ws['!cols']=[{wch:5},{wch:12},{wch:8},{wch:13},{wch:24},{wch:13},{wch:13},{wch:11},{wch:11},{wch:7},{wch:14},{wch:18},{wch:22},{wch:22},{wch:14},{wch:12},{wch:16},{wch:12},{wch:10}];
     XLSX.utils.book_append_sheet(wb,ws,sheetName)});
   /* Sheet Tuân thủ */
   var ttR=data.filter(function(r){return r.status==='tt'});
@@ -1176,7 +1196,7 @@ function exportExcel(){
   wsK['!cols']=[{wch:5},{wch:12},{wch:8},{wch:13},{wch:24},{wch:11},{wch:13},{wch:8},{wch:10},{wch:14},{wch:28}];
   XLSX.utils.book_append_sheet(wb,wsK,'Không tuân thủ');
   /* Sheet Nghỉ */
-  var ngR=data.filter(function(r){return['off','un','nv','ng_un','ng_pn','ng_le','ng_nx','ng_xc','ng_dt','ng_ct'].indexOf(r.status)>=0;});
+  var ngR=data.filter(function(r){return['off','un','nv','ng_un','ng_pn','ng_le','ng_nx','ng_xc','ng_dt','ng_ct','ng_ts'].indexOf(r.status)>=0;});
   var wsN=XLSX.utils.aoa_to_sheet([['STT','Ngày','Thứ','Mã TX','Tên TX','Loại TX','Ca phân công','htCC','Tên chấm công','Trạng thái Driver','Loại nghỉ']].concat(ngR.map(function(r,i){return[i+1,r.ngay,r.thu,r.ma,r.dTen||r.ten,r.txType||'',r.caPC,r.htcc,r.tencc,r.trangThai||'',SL[r.status]||'']})));
   wsN['!cols']=[{wch:5},{wch:12},{wch:8},{wch:13},{wch:24},{wch:11},{wch:13},{wch:8},{wch:32},{wch:14},{wch:18}];
   XLSX.utils.book_append_sheet(wb,wsN,'Nghỉ OFF UN06 khác');
